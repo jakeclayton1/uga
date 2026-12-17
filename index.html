@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGA Football Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { color: #BA0C2F; margin-bottom: 0; }
+  .record { font-size: 1.5rem; margin: 0.5rem 0 1.5rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #ddd; }
+  .W { color: #1a7f37; font-weight: bold; }
+  .L { color: #BA0C2F; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Georgia Bulldogs</h1>
+<div class="record" id="record">Loading…</div>
+
+<h2>Schedule</h2>
+<table>
+  <thead><tr><th>Date</th><th>Opponent</th><th>Result</th></tr></thead>
+  <tbody id="games"><tr><td colspan="3">Loading…</td></tr></tbody>
+</table>
+
+<p><small>Data from ESPN.</small></p>
+
+<script>
+const API = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/61";
+
+fetch(API)
+  .then(r => r.json())
+  .then(d => {
+    const t = d.team;
+    const rec = t.record?.items?.[0]?.summary || "–";
+    document.getElementById("record").textContent =
+      "Record: " + rec + (t.standingSummary ? " · " + t.standingSummary : "");
+  })
+  .catch(() => document.getElementById("record").textContent = "Couldn't load record.");
+
+fetch(API + "/schedule")
+  .then(r => r.json())
+  .then(d => {
+    const rows = d.events.map(e => {
+      const c = e.competitions[0];
+      const us = c.competitors.find(x => x.id === "61");
+      const them = c.competitors.find(x => x.id !== "61");
+      const date = new Date(e.date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const opp = (us.homeAway === "home" ? "vs " : "at ") + them.team.displayName;
+      let result = c.status.type.shortDetail;
+      if (c.status.type.completed) {
+        const wl = us.winner ? "W" : "L";
+        result = `<span class="${wl}">${wl}</span> ${us.score.displayValue}–${them.score.displayValue}`;
+      }
+      return `<tr><td>${date}</td><td>${opp}</td><td>${result}</td></tr>`;
+    });
+    document.getElementById("games").innerHTML = rows.join("");
+  })
+  .catch(() => document.getElementById("games").innerHTML = '<tr><td colspan="3">Couldn\'t load schedule.</td></tr>');
+</script>
+</body>
+</html>
