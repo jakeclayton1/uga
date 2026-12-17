@@ -22,6 +22,8 @@
   .clock div { min-width: 70px; }
   .clock b { display: block; font-size: clamp(2.5rem, 10vw, 4.5rem); line-height: 1; font-variant-numeric: tabular-nums; }
   .clock span { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
+  .cover { color: #1a7f37; font-weight: bold; }
+  .nocover { color: #BA0C2F; font-weight: bold; }
   footer { text-align: center; margin-top: 2rem; }
 </style>
 </head>
@@ -40,10 +42,10 @@
   </div>
 </section>
 
-<h2>Schedule</h2>
+<h2>2026 Schedule</h2>
 <table>
-  <thead><tr><th>Date</th><th>Opponent</th><th>Result</th></tr></thead>
-  <tbody id="games"><tr><td colspan="3">Loading…</td></tr></tbody>
+  <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>UGA Spread</th><th>ATS</th></tr></thead>
+  <tbody id="games"><tr><td colspan="5">Loading…</td></tr></tbody>
 </table>
 
 <footer>
@@ -89,28 +91,67 @@ const teamReq = fetch(API)
   })
   .catch(() => { document.getElementById("record").textContent = "Couldn't load record."; return []; });
 
-const schedReq = fetch(API + "/schedule")
-  .then(r => r.json())
-  .then(d => {
-    const rows = d.events.map(e => {
+// Full 2026 season: regular season (type 2) + postseason (type 3)
+const SEASON = 2026;
+const schedReq = Promise.all([2, 3].map(type =>
+    fetch(`${API}/schedule?season=${SEASON}&seasontype=${type}`)
+      .then(r => r.json()).then(d => d.events || []).catch(() => [])
+  ))
+  .then(([reg, post]) => {
+    const events = [...reg, ...post].sort((a, b) => new Date(a.date) - new Date(b.date));
+    if (!events.length) throw new Error("no games");
+    const tbody = document.getElementById("games");
+    tbody.innerHTML = "";
+    events.forEach(e => {
       const c = e.competitions[0];
       const us = c.competitors.find(x => x.id === "61");
       const them = c.competitors.find(x => x.id !== "61");
       const date = new Date(e.date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-      const opp = (us.homeAway === "home" ? "vs " : "at ") + them.team.displayName;
+      const opp = (c.neutralSite ? "vs " : us.homeAway === "home" ? "vs " : "at ") + them.team.displayName;
+      const done = c.status.type.completed;
       let result = c.status.type.shortDetail;
-      if (c.status.type.completed) {
+      if (done) {
         const wl = us.winner ? "W" : "L";
         result = `<span class="${wl}">${wl}</span> ${us.score.displayValue}–${them.score.displayValue}`;
       }
       const logo = them.team.logos?.[0]?.href;
       const img = logo ? `<img src="${logo}" alt="" onerror="this.remove()">` : "";
-      return `<tr><td>${date}</td><td>${img}${opp}</td><td>${result}</td></tr>`;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${date}</td><td>${img}${opp}</td><td>${result}</td><td>…</td><td>…</td>`;
+      tbody.appendChild(tr);
+      loadSpread(e.id, us, them, done, tr);
     });
-    document.getElementById("games").innerHTML = rows.join("");
-    return d.events;
+    return events;
   })
-  .catch(() => { document.getElementById("games").innerHTML = '<tr><td colspan="3">Couldn\'t load schedule.</td></tr>'; return []; });
+  .catch(() => { document.getElementById("games").innerHTML = '<tr><td colspan="5">Couldn\'t load schedule.</td></tr>'; return []; });
+
+// Betting line comes from each game's ESPN summary ("pickcenter")
+function loadSpread(eventId, us, them, done, tr) {
+  const [spreadCell, atsCell] = tr.children.length ? [tr.children[3], tr.children[4]] : [];
+  fetch(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=${eventId}`)
+    .then(r => r.json())
+    .then(d => {
+      const odds = (d.pickcenter || []).find(o => o.spread != null || o.details);
+      if (!odds) throw new Error("no line");
+      // Georgia's line: negative when favored, positive when underdog
+      const size = Math.abs(Number(odds.spread) || 0);
+      const ugaSide = us.homeAway === "home" ? odds.homeTeamOdds : odds.awayTeamOdds;
+      const oppSide = us.homeAway === "home" ? odds.awayTeamOdds : odds.homeTeamOdds;
+      let ugaFav;
+      if (ugaSide?.favorite != null || oppSide?.favorite != null) ugaFav = !!ugaSide?.favorite;
+      else ugaFav = /^(UGA|GA)\b/i.test(odds.details || "");
+      const line = size === 0 ? 0 : (ugaFav ? -size : size);
+      spreadCell.textContent = line === 0 ? "PK" : (line > 0 ? "+" : "") + line;
+
+      if (!done) { atsCell.textContent = "–"; return; }
+      const margin = Number(us.score.value ?? us.score.displayValue) - Number(them.score.value ?? them.score.displayValue);
+      const ats = margin + line;
+      atsCell.innerHTML = ats > 0 ? '<span class="cover">Covered</span>'
+                        : ats < 0 ? '<span class="nocover">Didn\'t cover</span>'
+                        : "Push";
+    })
+    .catch(() => { spreadCell.textContent = "–"; atsCell.textContent = "–"; });
+}
 
 // Countdown: earliest game that hasn't finished and starts in the future
 Promise.all([teamReq, schedReq]).then(([nextEvents, events]) => {
