@@ -4,186 +4,207 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UGA Football Dashboard</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; color: #222; }
-  h1 { color: #BA0C2F; margin-bottom: 0; }
-  .record { font-size: 1.5rem; margin: 0.5rem 0 1.5rem; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #ddd; }
-  .W { color: #1a7f37; font-weight: bold; }
-  .L { color: #BA0C2F; font-weight: bold; }
-  header { display: flex; align-items: center; gap: 12px; }
-  header img { width: 64px; height: 64px; }
-  td img { width: 24px; height: 24px; vertical-align: middle; margin-right: 6px; }
-  #countdown { text-align: center; background: #BA0C2F; color: #fff; border-radius: 12px; padding: 1.5rem 1rem; margin-bottom: 2rem; }
-  #countdown .game { font-size: 1.2rem; font-weight: bold; }
-  #countdown .when { opacity: 0.85; margin-bottom: 1rem; }
-  .clock { display: flex; justify-content: center; gap: 1.5rem; }
-  .clock div { min-width: 70px; }
-  .clock b { display: block; font-size: clamp(2.5rem, 10vw, 4.5rem); line-height: 1; font-variant-numeric: tabular-nums; }
-  .clock span { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
-  .cover { color: #1a7f37; font-weight: bold; }
-  .nocover { color: #BA0C2F; font-weight: bold; }
-  footer { text-align: center; margin-top: 2rem; }
-</style>
+<meta name="theme-color" content="#ba0c2f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23ba0c2f'/><text x='50' y='74' font-size='70' text-anchor='middle' font-family='Georgia' font-weight='bold' fill='white'>G</text></svg>">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header><img id="logo" alt="" hidden onerror="this.hidden=true"><h1>Georgia Bulldogs</h1></header>
-<div class="record" id="record">Loading…</div>
 
-<section id="countdown">
-  <div class="game" id="next-game">Next game: loading…</div>
-  <div class="when" id="next-when"></div>
-  <div class="clock" id="clock" hidden>
-    <div><b id="cd-d">0</b><span>Days</span></div>
-    <div><b id="cd-h">00</b><span>Hours</span></div>
-    <div><b id="cd-m">00</b><span>Min</span></div>
-    <div><b id="cd-s">00</b><span>Sec</span></div>
+<header class="hero">
+  <div class="hero-inner">
+    <img class="hero-logo" id="logo" alt="Georgia Bulldogs logo" src="https://a.espncdn.com/i/teamlogos/ncaa/500/61.png" onerror="this.style.visibility='hidden'">
+    <div>
+      <h1>Georgia Bulldogs</h1>
+      <div class="sub">
+        <span id="rank-pill" class="rank-pill hidden"></span>
+        <span id="record">Loading record…</span>
+        <span id="standing" class="small"></span>
+      </div>
+    </div>
+    <div class="trophies" id="trophies"></div>
   </div>
-</section>
+</header>
 
-<h2>2026 Schedule</h2>
-<table>
-  <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>UGA Spread</th><th>ATS</th></tr></thead>
-  <tbody id="games"><tr><td colspan="5">Loading…</td></tr></tbody>
-</table>
+<nav class="tabs" aria-label="Dashboard sections">
+  <div class="inner" role="tablist">
+    <button role="tab" data-tab="gameday" aria-selected="true"><span id="live-dot" class="live-dot hidden"></span>Game Day</button>
+    <button role="tab" data-tab="season">Seasons</button>
+    <button role="tab" data-tab="history">History</button>
+    <button role="tab" data-tab="map">Map</button>
+    <button role="tab" data-tab="rivals">Rivals</button>
+    <button role="tab" data-tab="records">Records &amp; Fun</button>
+    <span class="spacer"></span>
+    <button class="icon-btn" id="theme-btn" title="Toggle light/dark" aria-label="Toggle light or dark theme">◐</button>
+  </div>
+</nav>
 
-<footer>
-<svg width="180" height="200" viewBox="0 0 180 200" role="img" aria-label="Uga, the Georgia Bulldog mascot">
-  <!-- body / red jersey -->
+<div class="ticker hidden" id="ticker" aria-label="SEC scores"><div class="ticker-track" id="ticker-track"></div></div>
+
+<main>
+  <!-- ================= GAME DAY ================= -->
+  <section class="panel active" id="panel-gameday" role="tabpanel">
+    <div id="gd-hero"></div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>Win probability <span class="tag" id="wp-tag">—</span></h3><div class="chart" id="wp-chart"><div class="empty">Win probability appears once a game is underway.</div></div></div>
+      <div class="card"><h3>Field position <span class="tag" id="field-tag">—</span></h3><div id="field"></div><div id="drive-info" class="small muted" style="margin-top:8px"></div></div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><h3>Team stats</h3><div id="team-stats"><div class="skeleton"></div><div class="skeleton"></div></div></div>
+      <div class="card"><h3>Leaders</h3><div id="leaders" class="leaders"><div class="skeleton"></div></div></div>
+      <div class="card"><h3>Scoring plays</h3><ul id="scoring" class="timeline"><li class="empty">—</li></ul></div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><h3>Kickoff forecast <span class="tag">Open-Meteo</span></h3><div id="weather" class="muted small">Loading…</div></div>
+      <div class="card"><h3>Series history</h3><div id="gd-series" class="muted small">—</div></div>
+      <div class="card"><h3>Score alerts</h3>
+        <p class="small muted" style="margin-top:0">Get a browser notification and a bulldog bark whenever anyone scores in a Georgia game. Keep this tab open.</p>
+        <button class="icon-btn" id="notify-btn">🔔 Turn on score alerts</button>
+        <p class="small muted" id="poll-status" style="margin-bottom:0"></p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Rankings <span class="tag" id="rank-tag">AP Top 25</span></h3><ul class="rank-list" id="rankings"><li class="muted">Loading…</li></ul></div>
+  </section>
+
+  <!-- ================= SEASONS ================= -->
+  <section class="panel" id="panel-season" role="tabpanel">
+    <div class="controls">
+      <button class="icon-btn" id="season-prev" aria-label="Previous season">◀</button>
+      <select id="season-select" aria-label="Season"></select>
+      <button class="icon-btn" id="season-next" aria-label="Next season">▶</button>
+      <span id="season-coach" class="tag"></span>
+      <span id="season-badges"></span>
+    </div>
+    <div class="grid g4" id="season-kpis"></div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>Scoring margin by game</h3><div class="chart" id="season-margin"></div></div>
+      <div class="card"><h3>Elo rating through the season <span class="tag">team strength</span></h3><div class="chart" id="season-elo"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Schedule &amp; results <span class="tag">click any game for the box score</span></h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th class="num">Q1</th><th class="num">Q2</th><th class="num">Q3</th><th class="num">Q4</th><th>Margin</th><th id="th-extra1">Crowd</th><th id="th-extra2">Venue</th></tr></thead>
+        <tbody id="season-games"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ================= HISTORY ================= -->
+  <section class="panel" id="panel-history" role="tabpanel">
+    <h2 class="section-title">Every game since 1980</h2>
+    <div class="grid g4" id="hist-kpis"></div>
+    <div class="card" style="margin-top:16px">
+      <h3>Wins per season <span class="tag">shaded bands = head coach</span></h3>
+      <div class="chart" id="wins-chart"></div>
+      <div class="legend"><span><i style="background:var(--win)"></i>Wins</span><span><i style="background:var(--loss)"></i>Losses</span><span><i style="background:#c9a227"></i>National title</span></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Elo rating, game by game <span class="tag">higher = stronger team</span></h3>
+      <div class="chart" id="elo-chart"></div>
+    </div>
+    <h2 class="section-title">The coaches</h2>
+    <div class="grid g3" id="coaches"></div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>Points per game <span class="tag">scored vs allowed</span></h3><div class="chart" id="ppg-chart"></div>
+        <div class="legend"><span><i style="background:var(--win)"></i>Georgia scored</span><span><i style="background:var(--loss)"></i>Opponents scored</span></div></div>
+      <div class="card"><h3>Average points by quarter <span class="tag">by coach</span></h3><div class="chart" id="qtr-chart"></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>Offense vs defense efficiency <span class="tag">EPA per play, 2003+</span></h3><div class="chart" id="ppa-chart"></div>
+        <div class="legend"><span><i style="background:var(--win)"></i>Offense (higher is better)</span><span><i style="background:var(--loss)"></i>Defense allowed (lower is better)</span></div></div>
+      <div class="card"><h3>Home crowds <span class="tag">avg attendance per season</span></h3><div class="chart" id="att-chart"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= MAP ================= -->
+  <section class="panel" id="panel-map" role="tabpanel">
+    <div class="controls">
+      <div class="seg" id="map-mode">
+        <button aria-pressed="true" data-mode="all">Every stadium</button>
+        <button aria-pressed="false" data-mode="trip">Season road trip</button>
+      </div>
+      <span id="map-range-ctl">
+        <label class="small muted">From <input type="number" id="map-from" min="1980" style="width:80px"></label>
+        <label class="small muted">to <input type="number" id="map-to" style="width:80px"></label>
+      </span>
+      <select id="map-season" class="hidden" aria-label="Road trip season"></select>
+      <button class="icon-btn hidden" id="trip-play">▶ Play the season</button>
+      <span class="tag" id="map-summary"></span>
+    </div>
+    <div id="map"></div>
+    <div class="grid g3" style="margin-top:16px" id="map-kpis"></div>
+  </section>
+
+  <!-- ================= RIVALS ================= -->
+  <section class="panel" id="panel-rivals" role="tabpanel">
+    <h2 class="section-title">Rivalry spotlight</h2>
+    <div class="grid g3" id="rival-cards"></div>
+    <div class="card" style="margin-top:16px">
+      <h3>Head-to-head vs everyone since 1980</h3>
+      <div class="controls"><input type="search" id="opp-search" placeholder="Search opponents…" aria-label="Search opponents"></div>
+      <div class="table-wrap" style="max-height:600px;overflow:auto"><table id="h2h">
+        <thead><tr><th data-sort="opp">Opponent</th><th data-sort="g" class="num">Games</th><th data-sort="w" class="num">W-L-T</th><th data-sort="pct" class="num">Win %</th><th data-sort="avg" class="num">Avg margin</th><th>Last 10</th><th data-sort="last">Last meeting</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ================= RECORDS & FUN ================= -->
+  <section class="panel" id="panel-records" role="tabpanel">
+    <div class="grid g2">
+      <div class="card"><h3>📅 On this day in Georgia history <span class="tag" id="otd-date"></span></h3><div class="otd" id="otd"></div></div>
+      <div class="card"><h3>🔥 Streaks</h3><div id="streaks"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Scorigami <span class="tag">every final score since 1980 — Georgia points ↓, opponent points →</span></h3>
+      <div id="scorigami"></div>
+      <p class="small muted" id="gami-note"></p>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><h3>💥 Biggest wins</h3><ul class="list" id="rec-big"></ul></div>
+      <div class="card"><h3>😱 Biggest upsets <span class="tag">by pregame Elo</span></h3><ul class="list" id="rec-upset"></ul></div>
+      <div class="card"><h3>🎢 Most exciting games <span class="tag">excitement index</span></h3><ul class="list" id="rec-excite"></ul></div>
+      <div class="card"><h3>🏟️ Biggest crowds</h3><ul class="list" id="rec-crowd"></ul></div>
+      <div class="card"><h3>🧱 Toughest losses</h3><ul class="list" id="rec-loss"></ul></div>
+      <div class="card"><h3>📆 Record by day &amp; month</h3><div id="rec-cal"></div></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="game-modal" aria-labelledby="modal-title"><div class="mhead" id="modal-head"></div><div class="mbody" id="modal-body"></div></dialog>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<footer class="site">
+<svg viewBox="0 0 180 200" role="img" aria-label="Uga, the Georgia Bulldog mascot">
   <path d="M30 200 Q30 140 90 140 Q150 140 150 200 Z" fill="#BA0C2F"/>
   <text x="90" y="188" text-anchor="middle" font-size="34" font-weight="bold" fill="#fff" font-family="Georgia, serif">G</text>
-  <!-- ears -->
   <path d="M38 52 Q20 30 44 26 Q60 30 60 46 Z" fill="#d8cfc4" stroke="#555" stroke-width="2"/>
   <path d="M142 52 Q160 30 136 26 Q120 30 120 46 Z" fill="#d8cfc4" stroke="#555" stroke-width="2"/>
-  <!-- head -->
   <ellipse cx="90" cy="90" rx="58" ry="55" fill="#fff" stroke="#555" stroke-width="2"/>
-  <!-- brow wrinkles -->
   <path d="M70 52 Q90 46 110 52 M74 60 Q90 55 106 60" stroke="#aaa" stroke-width="2" fill="none"/>
-  <!-- eyes -->
   <circle cx="66" cy="78" r="7" fill="#222"/><circle cx="114" cy="78" r="7" fill="#222"/>
   <circle cx="68" cy="76" r="2" fill="#fff"/><circle cx="116" cy="76" r="2" fill="#fff"/>
-  <!-- jowls -->
   <path d="M50 110 Q60 140 90 136 Q120 140 130 110 Q115 100 90 102 Q65 100 50 110 Z" fill="#f3efe9" stroke="#555" stroke-width="2"/>
-  <!-- nose -->
   <ellipse cx="90" cy="96" rx="16" ry="10" fill="#222"/>
-  <!-- underbite -->
   <path d="M70 120 Q90 132 110 120" stroke="#222" stroke-width="3" fill="none"/>
   <path d="M76 121 l3 -7 l3 8 M98 122 l3 -8 l3 7" fill="#fff" stroke="#555" stroke-width="1"/>
 </svg>
 <p><strong>Uga</strong> · Go Dawgs!</p>
-<p><small>Data from ESPN.</small></p>
+<p>Live data from ESPN · 1980–2024 history from CollegeFootballData.com · Weather by Open-Meteo · Map © OpenStreetMap contributors<br>
+<span id="data-note"></span></p>
 </footer>
 
-<script>
-const API = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/61";
-
-const teamReq = fetch(API)
-  .then(r => r.json())
-  .then(d => {
-    const t = d.team;
-    const logo = document.getElementById("logo");
-    if (t.logos?.[0]?.href) { logo.src = t.logos[0].href; logo.hidden = false; }
-    const rec = t.record?.items?.[0]?.summary || "–";
-    document.getElementById("record").textContent =
-      "Record: " + rec + (t.standingSummary ? " · " + t.standingSummary : "");
-    return t.nextEvent || [];
-  })
-  .catch(() => { document.getElementById("record").textContent = "Couldn't load record."; return []; });
-
-// Full 2026 season: regular season (type 2) + postseason (type 3)
-const SEASON = 2026;
-const schedReq = Promise.all([2, 3].map(type =>
-    fetch(`${API}/schedule?season=${SEASON}&seasontype=${type}`)
-      .then(r => r.json()).then(d => d.events || []).catch(() => [])
-  ))
-  .then(([reg, post]) => {
-    const events = [...reg, ...post].sort((a, b) => new Date(a.date) - new Date(b.date));
-    if (!events.length) throw new Error("no games");
-    const tbody = document.getElementById("games");
-    tbody.innerHTML = "";
-    events.forEach(e => {
-      const c = e.competitions[0];
-      const us = c.competitors.find(x => x.id === "61");
-      const them = c.competitors.find(x => x.id !== "61");
-      const date = new Date(e.date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-      const opp = (c.neutralSite ? "vs " : us.homeAway === "home" ? "vs " : "at ") + them.team.displayName;
-      const done = c.status.type.completed;
-      let result = c.status.type.shortDetail;
-      if (done) {
-        const wl = us.winner ? "W" : "L";
-        result = `<span class="${wl}">${wl}</span> ${us.score.displayValue}–${them.score.displayValue}`;
-      }
-      const logo = them.team.logos?.[0]?.href;
-      const img = logo ? `<img src="${logo}" alt="" onerror="this.remove()">` : "";
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${date}</td><td>${img}${opp}</td><td>${result}</td><td>…</td><td>…</td>`;
-      tbody.appendChild(tr);
-      loadSpread(e.id, us, them, done, tr);
-    });
-    return events;
-  })
-  .catch(() => { document.getElementById("games").innerHTML = '<tr><td colspan="5">Couldn\'t load schedule.</td></tr>'; return []; });
-
-// Betting line comes from each game's ESPN summary ("pickcenter")
-function loadSpread(eventId, us, them, done, tr) {
-  const [spreadCell, atsCell] = tr.children.length ? [tr.children[3], tr.children[4]] : [];
-  fetch(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=${eventId}`)
-    .then(r => r.json())
-    .then(d => {
-      const odds = (d.pickcenter || []).find(o => o.spread != null || o.details);
-      if (!odds) throw new Error("no line");
-      // Georgia's line: negative when favored, positive when underdog
-      const size = Math.abs(Number(odds.spread) || 0);
-      const ugaSide = us.homeAway === "home" ? odds.homeTeamOdds : odds.awayTeamOdds;
-      const oppSide = us.homeAway === "home" ? odds.awayTeamOdds : odds.homeTeamOdds;
-      let ugaFav;
-      if (ugaSide?.favorite != null || oppSide?.favorite != null) ugaFav = !!ugaSide?.favorite;
-      else ugaFav = /^(UGA|GA)\b/i.test(odds.details || "");
-      const line = size === 0 ? 0 : (ugaFav ? -size : size);
-      spreadCell.textContent = line === 0 ? "PK" : (line > 0 ? "+" : "") + line;
-
-      if (!done) { atsCell.textContent = "–"; return; }
-      const margin = Number(us.score.value ?? us.score.displayValue) - Number(them.score.value ?? them.score.displayValue);
-      const ats = margin + line;
-      atsCell.innerHTML = ats > 0 ? '<span class="cover">Covered</span>'
-                        : ats < 0 ? '<span class="nocover">Didn\'t cover</span>'
-                        : "Push";
-    })
-    .catch(() => { spreadCell.textContent = "–"; atsCell.textContent = "–"; });
-}
-
-// Countdown: earliest game that hasn't finished and starts in the future
-Promise.all([teamReq, schedReq]).then(([nextEvents, events]) => {
-  const now = Date.now();
-  const next = [...nextEvents, ...events]
-    .filter(e => new Date(e.date) > now && !e.competitions?.[0]?.status?.type?.completed)
-    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
-  if (!next) { document.getElementById("next-game").textContent = "No upcoming game scheduled yet."; return; }
-
-  const c = next.competitions[0];
-  const us = c.competitors.find(x => x.id === "61");
-  const them = c.competitors.find(x => x.id !== "61");
-  const kickoff = new Date(next.date);
-  document.getElementById("next-game").textContent =
-    "Next game: Georgia " + (us?.homeAway === "away" ? "at " : "vs ") + them.team.displayName;
-  document.getElementById("next-when").textContent =
-    kickoff.toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-  document.getElementById("clock").hidden = false;
-
-  const pad = n => String(n).padStart(2, "0");
-  const tick = () => {
-    const left = Math.max(0, kickoff - Date.now());
-    const sec = Math.floor(left / 1000);
-    document.getElementById("cd-d").textContent = Math.floor(sec / 86400);
-    document.getElementById("cd-h").textContent = pad(Math.floor(sec / 3600) % 24);
-    document.getElementById("cd-m").textContent = pad(Math.floor(sec / 60) % 60);
-    document.getElementById("cd-s").textContent = pad(sec % 60);
-    if (left === 0) { document.getElementById("next-when").textContent = "Kickoff! Go Dawgs!"; clearInterval(timer); }
-  };
-  const timer = setInterval(tick, 1000);
-  tick();
-});
-</script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="data/history.js"></script>
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/gameday.js"></script>
+<script src="js/season.js"></script>
+<script src="js/history.js"></script>
+<script src="js/map.js"></script>
+<script src="js/rivals.js"></script>
+<script src="js/records.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>
