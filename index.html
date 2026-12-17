@@ -15,12 +15,30 @@
   header { display: flex; align-items: center; gap: 12px; }
   header img { width: 64px; height: 64px; }
   td img { width: 24px; height: 24px; vertical-align: middle; margin-right: 6px; }
+  #countdown { text-align: center; background: #BA0C2F; color: #fff; border-radius: 12px; padding: 1.5rem 1rem; margin-bottom: 2rem; }
+  #countdown .game { font-size: 1.2rem; font-weight: bold; }
+  #countdown .when { opacity: 0.85; margin-bottom: 1rem; }
+  .clock { display: flex; justify-content: center; gap: 1.5rem; }
+  .clock div { min-width: 70px; }
+  .clock b { display: block; font-size: clamp(2.5rem, 10vw, 4.5rem); line-height: 1; font-variant-numeric: tabular-nums; }
+  .clock span { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
   footer { text-align: center; margin-top: 2rem; }
 </style>
 </head>
 <body>
 <header><img id="logo" alt="" hidden onerror="this.hidden=true"><h1>Georgia Bulldogs</h1></header>
 <div class="record" id="record">Loading…</div>
+
+<section id="countdown">
+  <div class="game" id="next-game">Next game: loading…</div>
+  <div class="when" id="next-when"></div>
+  <div class="clock" id="clock" hidden>
+    <div><b id="cd-d">0</b><span>Days</span></div>
+    <div><b id="cd-h">00</b><span>Hours</span></div>
+    <div><b id="cd-m">00</b><span>Min</span></div>
+    <div><b id="cd-s">00</b><span>Sec</span></div>
+  </div>
+</section>
 
 <h2>Schedule</h2>
 <table>
@@ -58,7 +76,7 @@
 <script>
 const API = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/61";
 
-fetch(API)
+const teamReq = fetch(API)
   .then(r => r.json())
   .then(d => {
     const t = d.team;
@@ -67,10 +85,11 @@ fetch(API)
     const rec = t.record?.items?.[0]?.summary || "–";
     document.getElementById("record").textContent =
       "Record: " + rec + (t.standingSummary ? " · " + t.standingSummary : "");
+    return t.nextEvent || [];
   })
-  .catch(() => document.getElementById("record").textContent = "Couldn't load record.");
+  .catch(() => { document.getElementById("record").textContent = "Couldn't load record."; return []; });
 
-fetch(API + "/schedule")
+const schedReq = fetch(API + "/schedule")
   .then(r => r.json())
   .then(d => {
     const rows = d.events.map(e => {
@@ -89,8 +108,41 @@ fetch(API + "/schedule")
       return `<tr><td>${date}</td><td>${img}${opp}</td><td>${result}</td></tr>`;
     });
     document.getElementById("games").innerHTML = rows.join("");
+    return d.events;
   })
-  .catch(() => document.getElementById("games").innerHTML = '<tr><td colspan="3">Couldn\'t load schedule.</td></tr>');
+  .catch(() => { document.getElementById("games").innerHTML = '<tr><td colspan="3">Couldn\'t load schedule.</td></tr>'; return []; });
+
+// Countdown: earliest game that hasn't finished and starts in the future
+Promise.all([teamReq, schedReq]).then(([nextEvents, events]) => {
+  const now = Date.now();
+  const next = [...nextEvents, ...events]
+    .filter(e => new Date(e.date) > now && !e.competitions?.[0]?.status?.type?.completed)
+    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  if (!next) { document.getElementById("next-game").textContent = "No upcoming game scheduled yet."; return; }
+
+  const c = next.competitions[0];
+  const us = c.competitors.find(x => x.id === "61");
+  const them = c.competitors.find(x => x.id !== "61");
+  const kickoff = new Date(next.date);
+  document.getElementById("next-game").textContent =
+    "Next game: Georgia " + (us?.homeAway === "away" ? "at " : "vs ") + them.team.displayName;
+  document.getElementById("next-when").textContent =
+    kickoff.toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  document.getElementById("clock").hidden = false;
+
+  const pad = n => String(n).padStart(2, "0");
+  const tick = () => {
+    const left = Math.max(0, kickoff - Date.now());
+    const sec = Math.floor(left / 1000);
+    document.getElementById("cd-d").textContent = Math.floor(sec / 86400);
+    document.getElementById("cd-h").textContent = pad(Math.floor(sec / 3600) % 24);
+    document.getElementById("cd-m").textContent = pad(Math.floor(sec / 60) % 60);
+    document.getElementById("cd-s").textContent = pad(sec % 60);
+    if (left === 0) { document.getElementById("next-when").textContent = "Kickoff! Go Dawgs!"; clearInterval(timer); }
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+});
 </script>
 </body>
 </html>
